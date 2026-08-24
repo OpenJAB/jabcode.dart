@@ -6,16 +6,48 @@ const maxSymbolNumber = 61;
 const defaultModuleSize = 12;
 const defaultEccLevel = 3;
 const colorPaletteNumber = 4;
+const defaultMaskingReference = 7;
+const distanceToBorder = 4;
 const encMax = 1000000;
+const numberOfMaskPatterns = 8;
+
+const fp0CoreColor = 0;
+const fp1CoreColor = 0;
+const fp2CoreColor = 6;
+const fp3CoreColor = 3;
+
+const ap0CoreColor = 3;
+const ap1CoreColor = 3;
+const ap2CoreColor = 3;
+const ap3CoreColor = 3;
+const apxCoreColor = 6;
+
+const masterMetadataX = 6;
+const masterMetadataY = 1;
 
 const masterMetadataPart1Length = 6;
 const masterMetadataPart1ModuleNumber = 4;
 const masterMetadataPart2Length = 38;
 
-T versionToSize<T extends num>(T x) => (x * 4 + 17) as T;
-T sizeToVersion<T extends num>(T x) => ((x - 17) / 4) as T;
+const bitmapBitsPerPixel = 32;
+const bitmapBitsPerChannel = 8;
+const bitmapChannelCount = 4;
 
-const jabDefaultPalette = <JabPalettePair>{
+T versionToSize<T extends num>(T x) => (x * 4 + 17) as T;
+T sizeToVersion<T extends num>(T x) {
+  final tmp = ((x - 17) / 4) ;
+  return T == int ? tmp.toInt() as T : tmp.toDouble() as T;
+}
+
+const fp0CoreColorIndex = [0, 0, fp0CoreColor, 0, 0, 0, 0, 0];
+const fp1CoreColorIndex = [0, 0, fp1CoreColor, 0, 0, 0, 0, 0];
+const fp2CoreColorIndex = [0, 2, fp2CoreColor, 14, 30, 60, 124, 252];
+const fp3CoreColorIndex = [0, 3, fp3CoreColor, 3, 7, 15, 15, 31];
+
+const apnCoreColorIndex = [0, 3, ap0CoreColor, 3, 7, 15, 15, 31];
+const apxCoreColorIndex = [0, 2, apxCoreColor, 14, 30, 60, 124, 252];
+
+const jabDefaultPalette = <JabPalettePair>[
   (r: 0, g: 0, b: 0), //       0: black
   (r: 0, g: 0, b: 255), //     1: blue
   (r: 0, g: 255, b: 0), //     2: green
@@ -24,7 +56,7 @@ const jabDefaultPalette = <JabPalettePair>{
   (r: 255, g: 0, b: 255), //   5: magenta
   (r: 255, g: 255, b: 0), //   6: yellow
   (r: 255, g: 255, b: 255), // 7: white
-};
+];
 
 final List<Vector2> jabSymbolPos = [
   Vector2(0, 0),
@@ -610,6 +642,41 @@ const List<List<int>> ecclevel2wcwr = [
   [6, 7],
 ];
 
+const List<List<int>> jabApPos = [
+  [4, 18, 0, 0, 0, 0, 0, 0, 0],
+  [4, 22, 0, 0, 0, 0, 0, 0, 0],
+  [4, 26, 0, 0, 0, 0, 0, 0, 0],
+  [4, 30, 0, 0, 0, 0, 0, 0, 0],
+  [4, 34, 0, 0, 0, 0, 0, 0, 0],
+  [4, 17, 38, 0, 0, 0, 0, 0, 0],
+  [4, 20, 42, 0, 0, 0, 0, 0, 0],
+  [4, 23, 46, 0, 0, 0, 0, 0, 0],
+  [4, 26, 50, 0, 0, 0, 0, 0, 0],
+  [4, 14, 32, 54, 0, 0, 0, 0, 0],
+  [4, 17, 39, 58, 0, 0, 0, 0, 0],
+  [4, 20, 46, 62, 0, 0, 0, 0, 0],
+  [4, 23, 44, 66, 0, 0, 0, 0, 0],
+  [4, 26, 37, 51, 70, 0, 0, 0, 0],
+  [4, 14, 36, 58, 74, 0, 0, 0, 0],
+  [4, 17, 39, 56, 78, 0, 0, 0, 0],
+  [4, 20, 42, 63, 82, 0, 0, 0, 0],
+  [4, 23, 38, 54, 70, 86, 0, 0, 0],
+  [4, 26, 38, 56, 77, 90, 0, 0, 0],
+  [4, 14, 33, 53, 72, 94, 0, 0, 0],
+  [4, 17, 38, 59, 79, 98, 0, 0, 0],
+  [4, 20, 36, 53, 70, 86, 102, 0, 0],
+  [4, 23, 36, 55, 74, 93, 106, 0, 0],
+  [4, 26, 36, 58, 79, 100, 110, 0],
+  [4, 14, 36, 58, 80, 92, 114, 0, 0],
+  [4, 17, 34, 52, 70, 88, 99, 118, 0],
+  [4, 20, 37, 54, 72, 89, 106, 122, 0],
+  [4, 23, 38, 56, 74, 92, 113, 126, 0],
+  [4, 26, 36, 58, 78, 98, 120, 130, 0],
+  [4, 14, 32, 49, 67, 84, 102, 112, 134],
+  [4, 17, 35, 53, 71, 89, 107, 119, 138],
+  [4, 20, 38, 55, 73, 91, 108, 126, 142],
+];
+
 const List<int> jabApNum = [
   2,
   2,
@@ -643,6 +710,61 @@ const List<int> jabApNum = [
   9,
   9,
   9,
+];
+
+const List<List<int>> ncColorEncodeTable = [
+  [0, 0],
+  [0, 3],
+  [0, 6],
+  [3, 0],
+  [3, 3],
+  [3, 6],
+  [6, 0],
+  [6, 3],
+];
+
+const List<List<int>> masterPalettePlacementIndex = [
+  [0, 3, 5, 6, 1, 2, 4, 7],
+  [0, 6, 5, 3, 1, 2, 4, 7],
+  [6, 0, 5, 3, 1, 2, 4, 7],
+  [3, 0, 5, 6, 1, 2, 4, 7],
+];
+
+const List<int> slavePalettePlacementIndex = [3, 6, 5, 0, 1, 2, 4, 7];
+
+final List<Vector2> slavePalettePosition = [
+  Vector2(4, 5),
+  Vector2(4, 6),
+  Vector2(4, 7),
+  Vector2(4, 8),
+  Vector2(4, 9),
+  Vector2(4, 10),
+  Vector2(4, 11),
+  Vector2(4, 12),
+  Vector2(5, 12),
+  Vector2(5, 11),
+  Vector2(5, 10),
+  Vector2(5, 9),
+  Vector2(5, 8),
+  Vector2(5, 7),
+  Vector2(5, 6),
+  Vector2(5, 5),
+  Vector2(6, 5),
+  Vector2(6, 6),
+  Vector2(6, 7),
+  Vector2(6, 8),
+  Vector2(6, 9),
+  Vector2(6, 10),
+  Vector2(6, 11),
+  Vector2(6, 12),
+  Vector2(7, 12),
+  Vector2(7, 11),
+  Vector2(7, 10),
+  Vector2(7, 9),
+  Vector2(7, 8),
+  Vector2(7, 7),
+  Vector2(7, 6),
+  Vector2(7, 5),
 ];
 
 enum JabEncodeMode {

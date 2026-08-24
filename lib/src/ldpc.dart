@@ -1,0 +1,215 @@
+const lpdcMetadataSeed = 38545;
+const lpdcMessageSeed = 785465;
+
+void gaussJordan(
+  List<int> matrixA,
+  int wc,
+  int wr,
+  int capacity,
+  int matrixRank,
+  void Function(int r) setMatrixRank,
+  bool encode,
+) {
+  var loop = 0;
+  int nbPcb;
+  if (wr < 4) {
+    nbPcb = capacity ~/ 2;
+  } else {
+    nbPcb = capacity ~/ wr * wc;
+  }
+
+  final offset = (capacity / 32).ceil();
+
+  final matrixH = List<int>.filled(offset * nbPcb, 0);
+  for (var i = 0; i < offset * nbPcb; i++) {
+    matrixH[i] = matrixA[i];
+  }
+
+  final columnArrangement = List<int>.filled(capacity, 0);
+  final processedColumn = List<bool>.filled(capacity, false);
+  final zeroLinesNb = List<int>.filled(nbPcb, 0);
+  final swapCol = List<int>.filled(2 * capacity, 0);
+
+  var zeroLines = 0;
+
+  for (var i = 0; i < nbPcb; i++) {
+    var pivotColumn = capacity + 1;
+    for (var j = 0; j < capacity; j++) {
+      if (((matrixH[(offset * 32 * i + j) ~/ 32] >>
+                  (31 - (offset * 32 * i + j) % 32)) &
+              1) ==
+          1) {
+        pivotColumn = j;
+        break;
+      }
+    }
+    if (pivotColumn < capacity) {
+      processedColumn[pivotColumn] = true;
+      columnArrangement[pivotColumn] = i;
+      if (pivotColumn >= nbPcb) {
+        swapCol[2 * loop] = pivotColumn;
+        loop++;
+      }
+
+      final offIndex = pivotColumn ~/ 32;
+      final offIndex1 = pivotColumn % 32;
+      for (var j = 0; j < nbPcb; j++) {
+        if (((matrixH[offIndex + j * offset] >> (31 - offIndex1)) & 1) == 1 &&
+            j != i) {
+          //subtract pivot row GF(2)
+          for (var k = 0; k < offset; k++) {
+            matrixH[k + offset * j] ^= matrixH[k + offset * i];
+          }
+        }
+      }
+    } else //zero line
+    {
+      zeroLinesNb[zeroLines] = i;
+      zeroLines++;
+    }
+  }
+
+  setMatrixRank.call(nbPcb - zeroLines);
+  var loop2 = 0;
+  for (var i = matrixRank; i < nbPcb; i++) {
+    if (columnArrangement[i] > 0) {
+      for (var j = 0; j < nbPcb; j++) {
+        if (processedColumn[j] == false) {
+          columnArrangement[j] = columnArrangement[i];
+          columnArrangement[i] = 0;
+          processedColumn[j] = true;
+          processedColumn[i] = false;
+          swapCol[2 * loop] = i;
+          swapCol[2 * loop + 1] = j;
+          columnArrangement[i] = j;
+          loop++;
+          loop2++;
+          break;
+        }
+      }
+    }
+  }
+
+  var loop1 = 0;
+  for (var kl = 0; kl < nbPcb; kl++) {
+    if (processedColumn[kl] == false && loop1 < loop - loop2) {
+      columnArrangement[kl] = columnArrangement[swapCol[2 * loop1]];
+      processedColumn[kl] = true;
+      swapCol[2 * loop1 + 1] = kl;
+      loop1++;
+    }
+  }
+
+  loop1 = 0;
+  for (var kl = 0; kl < nbPcb; kl++) {
+    if (processedColumn[kl] == false) {
+      columnArrangement[kl] = zeroLinesNb[loop1];
+      loop1++;
+    }
+  }
+  //rearrange matrixH if encoder and store it in matrixA
+  //rearrange matrixA if decoder
+  if (encode) {
+    for (var i = 0; i < nbPcb; i++) {
+      matrixA.setRange(
+        i * offset,
+        i * offset + offset,
+        matrixH,
+        columnArrangement[i] * offset,
+      );
+    }
+
+    //swap columns
+    var tmp = 0;
+    for (var i = 0; i < loop; i++) {
+      for (var j = 0; j < nbPcb; j++) {
+        tmp ^=
+            (-((matrixA[swapCol[2 * i] ~/ 32 + j * offset] >>
+                        (31 - swapCol[2 * i] % 32)) &
+                    1) ^
+                tmp) &
+            (1 << 0);
+        matrixA[swapCol[2 * i] ~/ 32 + j * offset] ^=
+            (-((matrixA[swapCol[2 * i + 1] ~/ 32 + j * offset] >>
+                        (31 - swapCol[2 * i + 1] % 32)) &
+                    1) ^
+                matrixA[swapCol[2 * i] ~/ 32 + j * offset]) &
+            (1 << (31 - swapCol[2 * i] % 32));
+        matrixA[swapCol[2 * i + 1] ~/ 32 + offset * j] ^=
+            (-((tmp >> 0) & 1) ^
+                matrixA[swapCol[2 * i + 1] ~/ 32 + offset * j]) &
+            (1 << (31 - swapCol[2 * i + 1] % 32));
+      }
+    }
+  } else {
+    //    memcpy(matrixH,matrixA,offset*nb_pcb*sizeof(jab_int32));
+    for (var i = 0; i < nbPcb; i++) {
+      matrixH.setRange(
+        i * offset,
+        i * offset + offset,
+        matrixA,
+        columnArrangement[i] * offset,
+      );
+    }
+
+    //swap columns
+    var tmp = 0;
+    for (var i = 0; i < loop; i++) {
+      for (var j = 0; j < nbPcb; j++) {
+        tmp ^=
+            (-((matrixH[swapCol[2 * i] ~/ 32 + j * offset] >>
+                        (31 - swapCol[2 * i] % 32)) &
+                    1) ^
+                tmp) &
+            (1 << 0);
+        matrixH[swapCol[2 * i] ~/ 32 + j * offset] ^=
+            (-((matrixH[swapCol[2 * i + 1] ~/ 32 + j * offset] >>
+                        (31 - swapCol[2 * i + 1] % 32)) &
+                    1) ^
+                matrixH[swapCol[2 * i] ~/ 32 + j * offset]) &
+            (1 << (31 - swapCol[2 * i] % 32));
+        matrixH[swapCol[2 * i + 1] ~/ 32 + offset * j] ^=
+            (-((tmp >> 0) & 1) ^
+                matrixH[swapCol[2 * i + 1] ~/ 32 + offset * j]) &
+            (1 << (31 - swapCol[2 * i + 1] % 32));
+      }
+    }
+    matrixA.setRange(0, offset * nbPcb, matrixH);
+  }
+}
+
+List<int> createGeneratorMatrix(List<int> matrixA, int capacity, int pn) {
+  final effwidth = ((pn / 32) * 32).ceil();
+  final offset = (pn / 32).ceil();
+  final offsetCap = (capacity / 32).ceil();
+  //create G [I C]
+  //remember matrixA is now A = [I CT], now use it and create G=[CT
+  //                                                 I ]
+  final G = List<int>.filled(offset * capacity, 0);
+
+  //fill identity matrix
+  for (var i = 0; i < pn; i++) {
+    G[(capacity - pn + i) * offset + i ~/ 32] |= 1 << (31 - i % 32);
+  }
+
+  //copy CT matrix from A to G
+  var matrixIndex = capacity - pn;
+  var loop = 0;
+
+  for (var i = 0; i < (capacity - pn) * effwidth; i++) {
+    if (matrixIndex >= capacity) {
+      loop++;
+      matrixIndex = capacity - pn;
+    }
+    if (i % effwidth < pn) {
+      G[i ~/ 32] ^=
+          (-((matrixA[matrixIndex ~/ 32 + offsetCap * loop] >>
+                      (31 - matrixIndex % 32)) &
+                  1) ^
+              G[i ~/ 32]) &
+          (1 << (31 - i % 32));
+      matrixIndex++;
+    }
+  }
+  return G;
+}
