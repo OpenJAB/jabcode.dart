@@ -1556,6 +1556,20 @@ class JabEncode {
     return matrixA;
   }
 
+  // masterPalettePlacementIndex only defines 8 columns (colors 0-7); for
+  // colorNumber > 8 the same permutation is repeated for each block of 8 colors.
+  int _masterPaletteColorAt(int row, int i, int colorNumber) {
+    final block = i ~/ 8;
+    final base = masterPalettePlacementIndex[row][i % 8];
+    return (base + block * 8) % colorNumber;
+  }
+
+  int _slavePaletteColorAt(int i, int colorNumber) {
+    final block = i ~/ 8;
+    final base = slavePalettePlacementIndex[i % 8];
+    return (base + block * 8) % colorNumber;
+  }
+
   void _createMatrix(int index, JabData eccEncodedData) {
     //Allocate matrix
     symbols[index].matrix = List<int>.filled(
@@ -1974,7 +1988,7 @@ class JabEncode {
       ) //skip the first two colors in finder pattern
       {
         symbols[index].matrix![y * symbols[index].sideSize.x.toInt() + x] =
-            paletteIndex[masterPalettePlacementIndex[0][i] % colorNumber];
+            paletteIndex[_masterPaletteColorAt(0, i, colorNumber)];
         symbols[index].dataMap![y * symbols[index].sideSize.x.toInt() + x] = 0;
         moduleCount++;
         getNextMetadataModuleInMaster(
@@ -1988,7 +2002,7 @@ class JabEncode {
         );
 
         symbols[index].matrix![y * symbols[index].sideSize.x.toInt() + x] =
-            paletteIndex[masterPalettePlacementIndex[1][i] % colorNumber];
+            paletteIndex[_masterPaletteColorAt(1, i, colorNumber)];
         symbols[index].dataMap![y * symbols[index].sideSize.x.toInt() + x] = 0;
         moduleCount++;
         getNextMetadataModuleInMaster(
@@ -2002,7 +2016,7 @@ class JabEncode {
         );
 
         symbols[index].matrix![y * symbols[index].sideSize.x.toInt() + x] =
-            paletteIndex[masterPalettePlacementIndex[2][i] % colorNumber];
+            paletteIndex[_masterPaletteColorAt(2, i, colorNumber)];
         symbols[index].dataMap![y * symbols[index].sideSize.x.toInt() + x] = 0;
         moduleCount++;
         getNextMetadataModuleInMaster(
@@ -2016,7 +2030,7 @@ class JabEncode {
         );
 
         symbols[index].matrix![y * symbols[index].sideSize.x.toInt() + x] =
-            paletteIndex[masterPalettePlacementIndex[3][i] % colorNumber];
+            paletteIndex[_masterPaletteColorAt(3, i, colorNumber)];
         symbols[index].dataMap![y * symbols[index].sideSize.x.toInt() + x] = 0;
         moduleCount++;
         getNextMetadataModuleInMaster(
@@ -2064,23 +2078,32 @@ class JabEncode {
       //color palette
       final width = symbols[index].sideSize.x.toInt();
       final height = symbols[index].sideSize.y.toInt();
+      // slavePalettePosition only has 32 fixed slots, so cap the loop there.
+      final slavePaletteLimit = math.min(
+        math.min(colorNumber, 64),
+        slavePalettePosition.length + 2,
+      );
       for (
         var i = 2;
-        i < math.min(colorNumber, 64);
+        i < slavePaletteLimit;
         i++
       ) //skip the first two colors in alignment pattern
       {
+        final slaveColorIndex = paletteIndex[_slavePaletteColorAt(
+          i,
+          colorNumber,
+        )];
         //left
         symbols[index].matrix![slavePalettePosition[i - 2].y.toInt() * width +
                 slavePalettePosition[i - 2].x.toInt()] =
-            paletteIndex[slavePalettePlacementIndex[i] % colorNumber];
+            slaveColorIndex;
         symbols[index].dataMap![slavePalettePosition[i - 2].y.toInt() * width +
                 slavePalettePosition[i - 2].x.toInt()] =
             0;
         //top
         symbols[index].matrix![slavePalettePosition[i - 2].x.toInt() * width +
                 (width - 1 - slavePalettePosition[i - 2].y.toInt())] =
-            paletteIndex[slavePalettePlacementIndex[i] % colorNumber];
+            slaveColorIndex;
         symbols[index].dataMap![slavePalettePosition[i - 2].x.toInt() * width +
                 (width - 1 - slavePalettePosition[i - 2].y.toInt())] =
             0;
@@ -2090,7 +2113,7 @@ class JabEncode {
                         slavePalettePosition[i - 2].y.toInt()) *
                     width +
                 (width - 1 - slavePalettePosition[i - 2].x.toInt())] =
-            paletteIndex[slavePalettePlacementIndex[i] % colorNumber];
+            slaveColorIndex;
         symbols[index].dataMap![(height -
                         1 -
                         slavePalettePosition[i - 2].y.toInt()) *
@@ -2103,7 +2126,7 @@ class JabEncode {
                         slavePalettePosition[i - 2].x.toInt()) *
                     width +
                 slavePalettePosition[i - 2].y.toInt()] =
-            paletteIndex[slavePalettePlacementIndex[i] % colorNumber];
+            slaveColorIndex;
         symbols[index].dataMap![(height -
                         1 -
                         slavePalettePosition[i - 2].x.toInt()) *
