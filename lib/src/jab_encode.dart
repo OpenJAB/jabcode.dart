@@ -1,4 +1,5 @@
 import 'dart:developer' as developer;
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -431,11 +432,69 @@ class JabEncode {
     }
   }
 
-  JabBitmap encode(JabData data) {
+  JabBitmap encodeSync(JabData data) {
     if (data.data.isEmpty) {
       throw JabReturnException("No input data specified!");
     }
 
+    _prepareEncoding(data);
+
+    //encode each symbol in turn
+    for (var i = 0; i < symbolNumber; i++) {
+      //error correction for data
+      final eccEncodedData = _encodeLDPC(symbols[i].data!, symbols[i].wcwr);
+      //interleave
+      interleaveData(eccEncodedData);
+      //create Matrix
+      _createMatrix(i, eccEncodedData);
+    }
+
+    return _finishEncoding();
+  }
+
+  Future<JabBitmap> encode(JabData data) async {
+    if (data.data.isEmpty) {
+      throw JabReturnException("No input data specified!");
+    }
+
+    _prepareEncoding(data);
+
+    //encode each symbol in turn - each symbol's data/metadata is already
+    //finalized at this point and independent of the others, so for multi-symbol
+    //codes run them concurrently across isolates instead of one at a time
+    //(single-symbol codes stay inline to avoid isolate spawn overhead for the
+    //common case).
+    if (symbolNumber > 1) {
+      final results = await Future.wait([
+        for (var i = 0; i < symbolNumber; i++) _encodeSymbolMatrix(i),
+      ]);
+      for (var i = 0; i < symbolNumber; i++) {
+        symbols[i].matrix = results[i].$1;
+        symbols[i].dataMap = results[i].$2;
+      }
+    } else {
+      for (var i = 0; i < symbolNumber; i++) {
+        final eccEncodedData = _encodeLDPC(symbols[i].data!, symbols[i].wcwr);
+        interleaveData(eccEncodedData);
+        _createMatrix(i, eccEncodedData);
+      }
+    }
+
+    return _finishEncoding();
+  }
+
+  Future<(List<int>, List<int>)> _encodeSymbolMatrix(int index) =>
+      Isolate.run(() {
+        final eccEncodedData = _encodeLDPC(
+          symbols[index].data!,
+          symbols[index].wcwr,
+        );
+        interleaveData(eccEncodedData);
+        _createMatrix(index, eccEncodedData);
+        return (symbols[index].matrix!, symbols[index].dataMap!);
+      });
+
+  void _prepareEncoding(JabData data) {
     //get the optimal encoded length and encoding sequence
     final (encodeSeq, encodedLength) = _analyzeInputData(data);
     //encode data using optimal encoding modes
@@ -453,17 +512,9 @@ class JabEncode {
     if (!_isDefaultMode()) {
       _encodeMasterMetadata();
     }
+  }
 
-    //encode each symbol in turn
-    for (var i = 0; i < symbolNumber; i++) {
-      //error correction for data
-      final eccEncodedData = _encodeLDPC(symbols[i].data!, symbols[i].wcwr);
-      //interleave
-      interleaveData(eccEncodedData);
-      //create Matrix
-      _createMatrix(i, eccEncodedData);
-    }
-
+  JabBitmap _finishEncoding() {
     //mask all symbols in the code
     final cp = _getCodePara();
     if (_isDefaultMode()) //default mode
@@ -489,20 +540,13 @@ class JabEncode {
 
   (List<int>, int) _analyzeInputData(JabData input) {
     var encodeSeqLength = encMax;
-    final currSeqLen = List<int>.filled((input.length + 2) * 14, 0);
-    final prevMode = List<int>.filled((2 * input.length + 2) * 14, 0);
-    for (var i = 0; i < (2 * input.length + 2) * 14; i++) {
-      prevMode[i] = encMax ~/ 2;
-    }
+    final halfEncMax = encMax ~/ 2;
 
-    final switchMode = List<int>.filled(28, 0);
-    for (var i = 0; i < 28; i++) {
-      switchMode[i] = encMax ~/ 2;
-    }
-    final tempSwitchMode = List<int>.filled(28, 0);
-    for (var i = 0; i < 28; i++) {
-      tempSwitchMode[i] = encMax ~/ 2;
-    }
+    final currSeqLen = List<int>.filled((input.length + 2) * 14, 0);
+    final prevMode = List<int>.filled((2 * input.length + 2) * 14, halfEncMax);
+
+    final switchMode = List<int>.filled(28, halfEncMax);
+    final tempSwitchMode = List<int>.filled(28, halfEncMax);
 
     //calculate the shortest encoding sequence
     //initialize start in upper case mode; no previous mode available
@@ -1345,7 +1389,8 @@ class JabEncode {
 
     var offset = host.data!.length - 1;
     //find the start flag of metadata
-    while (host.data!.data[offset] == 0) {
+    final hostDataContent = host.data!.data;
+    while (hostDataContent[offset] == 0) {
       offset--;
     }
     //skip the flag bit
@@ -1494,6 +1539,7 @@ class JabEncode {
     var g = createGeneratorMatrix(matrixA, pgSubBlock, pgSubBlock - matrixRank);
 
     final eccEncodedData = JabDataBytes(Uint8List(pg));
+    final dataContent = data.content;
 
     int temp;
     int loop;
@@ -1507,7 +1553,7 @@ class JabEncode {
         for (var j = iter * pnSubBlock; j < (iter + 1) * pnSubBlock; j++) {
           temp ^=
               (((g[offsetIndex + loop ~/ 32] >> (31 - loop % 32)) & 1) &
-                  ((data.data[j] >> 0) & 1)) <<
+                  ((dataContent[j] >> 0) & 1)) <<
               0;
           loop++;
         }
@@ -1539,7 +1585,7 @@ class JabEncode {
         for (var j = start; j < data.length; j++) {
           temp ^=
               (((g[offsetIndex + loop ~/ 32] >> (31 - loop % 32)) & 1) &
-                  ((data.data[j] >> 0) & 1)) <<
+                  ((dataContent[j] >> 0) & 1)) <<
               0;
           loop++;
         }
@@ -1560,8 +1606,8 @@ class JabEncode {
     final effwidth = (capacity / 32).ceil() * 32;
     final offset = (capacity / 32).ceil();
     //create a matrix with '0' entries
-    final matrixA = List<int>.filled((capacity / 32).ceil() * nbPcb, 0);
-    final permutation = List<int>.filled(capacity, 0);
+    final matrixA = Uint32List((capacity / 32).ceil() * nbPcb);
+    final permutation = Uint32List(capacity);
     for (var i = 0; i < capacity; i++) {
       permutation[i] = i;
     }
@@ -1599,8 +1645,8 @@ class JabEncode {
     final nbPcb = capacity ~/ 2;
     final offset = (capacity / 32).ceil();
     //create a matrix with '0' entries
-    final matrixA = List<int>.filled(offset * nbPcb, 0);
-    final permutation = List<int>.filled(capacity, 0);
+    final matrixA = Uint32List(offset * nbPcb);
+    final permutation = Uint32List(capacity);
     for (var i = 0; i < capacity; i++) {
       permutation[i] = i;
     }
@@ -2201,6 +2247,7 @@ class JabEncode {
     //Data placement
     var writtenMessPart = 0;
     var padding = 0;
+    final eccEncodedContent = eccEncodedData.data;
     for (var startI = 0; startI < symbols[index].sideSize.x; startI++) {
       for (
         var i = startI;
@@ -2213,7 +2260,7 @@ class JabEncode {
           for (var j = 0; j < nbOfBitsPerMod; j++) {
             if (writtenMessPart < eccEncodedData.length) {
               colorIndex +=
-                  (eccEncodedData.data[writtenMessPart]) <<
+                  (eccEncodedContent[writtenMessPart]) <<
                   (nbOfBitsPerMod - 1 - j); //*pow(2,nb_of_bits_per_mod-1-j);
             } else {
               colorIndex +=
@@ -2743,7 +2790,7 @@ class JabBitmap {
          "Width and height must be greater than 0.",
        );
 
-  Uint8List encodePng() {
+  Uint8List encodePngSync() {
     final bytesPerPixel = channelCount;
     final bytesPerRow = width * bytesPerPixel;
     final image = img.Image(
@@ -2761,4 +2808,6 @@ class JabBitmap {
     }
     return img.encodePng(image);
   }
+
+  Future<Uint8List> encodePng() async => encodePngSync();
 }

@@ -5,11 +5,12 @@ const interleaveSeed = 226759;
 
 void interleaveData(JabDataBytes data) {
   setSeed(interleaveSeed);
+  final content = data.content;
   for (var i = 0; i < data.length; i++) {
     final pos = (lcg64Temper() / uint32Max * (data.length - i)).toInt();
-    final tmp = data.data[data.length - 1 - i];
-    data.content[data.length - 1 - i] = data.data[pos];
-    data.content[pos] = tmp;
+    final tmp = content[data.length - 1 - i];
+    content[data.length - 1 - i] = content[pos];
+    content[pos] = tmp;
   }
 }
 

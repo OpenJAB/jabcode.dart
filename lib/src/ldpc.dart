@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 const lpdcMetadataSeed = 38545;
 const lpdcMessageSeed = 785465;
 
@@ -20,27 +22,32 @@ void gaussJordan(
 
   final offset = (capacity / 32).ceil();
 
-  final matrixH = List<int>.filled(offset * nbPcb, 0);
+  final matrixH = Uint32List(offset * nbPcb);
   for (var i = 0; i < offset * nbPcb; i++) {
     matrixH[i] = matrixA[i];
   }
 
-  final columnArrangement = List<int>.filled(capacity, 0);
+  final columnArrangement = Uint32List(capacity);
   final processedColumn = List<bool>.filled(capacity, false);
-  final zeroLinesNb = List<int>.filled(nbPcb, 0);
-  final swapCol = List<int>.filled(2 * capacity, 0);
+  final zeroLinesNb = Uint32List(nbPcb);
+  final swapCol = Uint32List(2 * capacity);
 
   var zeroLines = 0;
 
   for (var i = 0; i < nbPcb; i++) {
     var pivotColumn = capacity + 1;
-    for (var j = 0; j < capacity; j++) {
-      if (((matrixH[(offset * 32 * i + j) ~/ 32] >>
-                  (31 - (offset * 32 * i + j) % 32)) &
-              1) ==
-          1) {
-        pivotColumn = j;
-        break;
+    final rowBase = offset * i;
+    search:
+    for (var w = 0; w < offset; w++) {
+      final word = matrixH[rowBase + w];
+      if (word == 0) continue;
+      final wordBase = w * 32;
+      final maxBit = capacity - wordBase < 32 ? capacity - wordBase : 32;
+      for (var b = 0; b < maxBit; b++) {
+        if ((word >> (31 - b)) & 1 == 1) {
+          pivotColumn = wordBase + b;
+          break search;
+        }
       }
     }
     if (pivotColumn < capacity) {
@@ -186,7 +193,7 @@ List<int> createGeneratorMatrix(List<int> matrixA, int capacity, int pn) {
   //create G [I C]
   //remember matrixA is now A = [I CT], now use it and create G=[CT
   //                                                 I ]
-  final G = List<int>.filled(offset * capacity, 0);
+  final G = Uint32List(offset * capacity);
 
   //fill identity matrix
   for (var i = 0; i < pn; i++) {
