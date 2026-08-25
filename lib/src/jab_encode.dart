@@ -2719,8 +2719,6 @@ class JabSymbol {
       ..write(")");
     return buffer.toString();
   }
-
-  void operator -(other) {}
 }
 
 class JabBitmap {

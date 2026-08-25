@@ -11,8 +11,6 @@ sealed class JabData {
 
   @override
   String toString();
-
-  void operator -(other) {}
 }
 
 final class JabDataString extends JabData {
