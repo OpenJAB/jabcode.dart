@@ -69,9 +69,10 @@ void gaussJordan(
     }
   }
 
-  setMatrixRank.call(nbPcb - zeroLines);
+  final rank = nbPcb - zeroLines;
+  setMatrixRank.call(rank);
   var loop2 = 0;
-  for (var i = matrixRank; i < nbPcb; i++) {
+  for (var i = rank; i < nbPcb; i++) {
     if (columnArrangement[i] > 0) {
       for (var j = 0; j < nbPcb; j++) {
         if (processedColumn[j] == false) {
@@ -179,7 +180,7 @@ void gaussJordan(
 }
 
 List<int> createGeneratorMatrix(List<int> matrixA, int capacity, int pn) {
-  final effwidth = ((pn / 32) * 32).ceil();
+  final effwidth = (pn / 32).ceil() * 32;
   final offset = (pn / 32).ceil();
   final offsetCap = (capacity / 32).ceil();
   //create G [I C]

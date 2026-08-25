@@ -178,14 +178,13 @@ class JabEncode {
     final dg = (vg - 1) == 3 ? 85 : 256 / (vg - 1);
     final db = (vb - 1) == 3 ? 85 : 256 / (vb - 1);
 
-    var index = 0;
     for (var i = 0; i < vr; i++) {
       final r = math.min((dr * i).toInt(), 255);
       for (var j = 0; j < vg; j++) {
         final g = math.min((dg * j).toInt(), 255);
         for (var k = 0; k < vb; k++) {
           final b = math.min((db * k).toInt(), 255);
-          palette[index++] = (r: r, g: g, b: b);
+          palette.add((r: r, g: g, b: b));
         }
       }
     }
@@ -1493,7 +1492,7 @@ class JabEncode {
       nbPcb = capacity ~/ wr * wc;
     }
 
-    final effwidth = ((capacity / 32) * 32).ceil();
+    final effwidth = (capacity / 32).ceil() * 32;
     final offset = (capacity / 32).ceil();
     //create a matrix with '0' entries
     final matrixA = List<int>.filled((capacity / 32).ceil() * nbPcb, 0);
@@ -1503,7 +1502,7 @@ class JabEncode {
     }
 
     //Fill the first set with consecutive ones in each row
-    for (var i = 0; i < capacity / wr; i++) {
+    for (var i = 0; i < capacity ~/ wr; i++) {
       for (var j = 0; j < wr; j++) {
         matrixA[(i * (effwidth + wr) + j) ~/ 32] |=
             1 << (31 - ((i * (effwidth + wr) + j) % 32));
@@ -1516,7 +1515,7 @@ class JabEncode {
       final offIndex = i * (capacity ~/ wr);
       for (var j = 0; j < capacity; j++) {
         final pos = (lcg64Temper() / uint32Max * (capacity - j)).toInt();
-        for (var k = 0; k < capacity / wr; k++) {
+        for (var k = 0; k < capacity ~/ wr; k++) {
           matrixA[(offIndex + k) * offset + j ~/ 32] |=
               ((matrixA[(permutation[pos] ~/ 32 + k * offset)] >>
                       (31 - permutation[pos] % 32)) &
@@ -2253,7 +2252,7 @@ class JabEncode {
       for (var y = 0; y < symbolHeight; y++) {
         for (var x = 0; x < symbolWidth; x++) {
           var index = symbols[k].matrix![y * symbolWidth + x];
-          if (symbols[k].dataMap!.asMap().containsKey(y * symbolWidth + x)) {
+          if (symbols[k].dataMap![y * symbolWidth + x] != 0) {
             switch (maskType) {
               case 0:
                 index ^= (x + y) % colorNumber;
