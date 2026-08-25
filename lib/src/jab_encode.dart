@@ -83,11 +83,12 @@ class JabEncode {
       masterSymbolHeight: masterSymbolHeight ?? 0,
       palette: JabEncode._defaultPalette(colorNumber),
       symbolVersions:
-          symbolVersions ?? List.filled(symbolNumber, Vector2.zero()),
+          symbolVersions ??
+          List.generate(symbolNumber, (_) => Vector2.zero()),
       symbolEccLevels:
           symbolErrorCorrectionLevels ?? List.filled(symbolNumber, 0),
       symbolPositions: symbolPositions ?? List.filled(symbolNumber, 0),
-      symbols: List.filled(symbolNumber, JabSymbol._empty()),
+      symbols: List.generate(symbolNumber, (_) => JabSymbol._empty()),
     ).._initSymbols();
   }
 
@@ -259,6 +260,24 @@ class JabEncode {
     }
   }
 
+  void _swapSymbols(int index1, int index2) {
+    final tmpPosition = symbolPositions[index1];
+    symbolPositions[index1] = symbolPositions[index2];
+    symbolPositions[index2] = tmpPosition;
+
+    final tmpVersion = symbolVersions[index1];
+    symbolVersions[index1] = symbolVersions[index2];
+    symbolVersions[index2] = tmpVersion;
+
+    final tmpEccLevel = symbolEccLevels[index1];
+    symbolEccLevels[index1] = symbolEccLevels[index2];
+    symbolEccLevels[index2] = tmpEccLevel;
+
+    final tmpSymbol = symbols[index1];
+    symbols[index1] = symbols[index2];
+    symbols[index2] = tmpSymbol;
+  }
+
   void _assignDockedSymbols() {
     //initialize host and slaves
     for (var i = 0; i < symbolNumber; i++) {
@@ -317,9 +336,7 @@ class JabEncode {
                 }
             }
             if (slaveFound) {
-              final tmpSymbol = symbols[k];
-              symbols[k] = symbols[assignedSlaveIndex];
-              symbols[assignedSlaveIndex] = tmpSymbol;
+              _swapSymbols(k, assignedSlaveIndex);
               symbols[assignedSlaveIndex].host = i;
               assignedSlaveIndex++;
             }
