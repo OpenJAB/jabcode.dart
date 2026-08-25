@@ -31,8 +31,6 @@ class JabEncode {
 
   static bool fTestMode = false;
 
-  factory JabEncode.withDefaults() => JabEncode(colorNumber: 8, symbolNumber: 1);
-
   factory JabEncode({
     required int colorNumber,
     required int symbolNumber,
@@ -40,7 +38,7 @@ class JabEncode {
     int? masterSymbolWidth,
     int? masterSymbolHeight,
     List<Vector2>? symbolVersions,
-    List<int>? symbolErrorCorrectionLevels,
+    List<int>? symbolEccLevels,
     List<int>? symbolPositions,
   }) {
     if (!{4, 8, 16, 32, 64, 128, 256}.contains(colorNumber)) {
@@ -73,6 +71,55 @@ class JabEncode {
         "masterSymbolHeight",
         "Master symbol height must be greater than 0",
       );
+    } else if (symbolVersions?.any(
+          (version) =>
+              version.x < 1 ||
+              version.x > 32 ||
+              version.y < 1 ||
+              version.y > 32,
+        ) ??
+        false) {
+      throw ArgumentError.value(
+        symbolVersions,
+        "symbolVersions",
+        "Symbol versions must be between 1 and 32 for both x and y",
+      );
+    } else if (symbolVersions != null &&
+        symbolVersions.length != symbolNumber) {
+      throw ArgumentError.value(
+        symbolVersions,
+        "symbolVersions",
+        "Symbol versions must have the same length as symbolNumber ($symbolNumber), but got ${symbolVersions.length}",
+      );
+    } else if (symbolEccLevels?.any((ecc) => ecc < 0 || ecc > 10) ?? false) {
+      throw ArgumentError.value(
+        symbolEccLevels,
+        "symbolEccLevels",
+        "Symbol ECC levels must be between 0 and 10",
+      );
+    } else if (symbolEccLevels != null &&
+        symbolEccLevels.length != symbolNumber) {
+      throw ArgumentError.value(
+        symbolEccLevels,
+        "symbolEccLevels",
+        "Symbol ECC levels must have the same length as symbolNumber ($symbolNumber), but got ${symbolEccLevels.length}",
+      );
+    } else if (symbolPositions?.any(
+          (position) => position < 0 || position >= maxSymbolNumber,
+        ) ??
+        false) {
+      throw ArgumentError.value(
+        symbolPositions,
+        "symbolPositions",
+        "Symbol positions must be between 0 and ${maxSymbolNumber - 1}",
+      );
+    } else if (symbolPositions != null &&
+        symbolPositions.length != symbolNumber) {
+      throw ArgumentError.value(
+        symbolPositions,
+        "symbolPositions",
+        "Symbol positions must have the same length as symbolNumber ($symbolNumber), but got ${symbolPositions.length}",
+      );
     }
 
     return JabEncode._(
@@ -83,14 +130,15 @@ class JabEncode {
       masterSymbolHeight: masterSymbolHeight ?? 0,
       palette: JabEncode._defaultPalette(colorNumber),
       symbolVersions:
-          symbolVersions ??
-          List.generate(symbolNumber, (_) => Vector2.zero()),
-      symbolEccLevels:
-          symbolErrorCorrectionLevels ?? List.filled(symbolNumber, 0),
+          symbolVersions ?? List.generate(symbolNumber, (_) => Vector2.zero()),
+      symbolEccLevels: symbolEccLevels ?? List.filled(symbolNumber, 0),
       symbolPositions: symbolPositions ?? List.filled(symbolNumber, 0),
       symbols: List.generate(symbolNumber, (_) => JabSymbol._empty()),
     ).._initSymbols();
   }
+
+  factory JabEncode.withDefaults() =>
+      JabEncode(colorNumber: 8, symbolNumber: 1);
 
   @override
   String toString() {
@@ -1378,7 +1426,7 @@ class JabEncode {
     );
     symbols[0].metadata!.content.setRange(
       encodedPartI.length,
-      encodedPartII.length,
+      encodedPartI.length + encodedPartII.length,
       encodedPartII.content,
     );
   }
@@ -2106,10 +2154,8 @@ class JabEncode {
         i++
       ) //skip the first two colors in alignment pattern
       {
-        final slaveColorIndex = paletteIndex[_slavePaletteColorAt(
-          i,
-          colorNumber,
-        )];
+        final slaveColorIndex =
+            paletteIndex[_slavePaletteColorAt(i, colorNumber)];
         //left
         symbols[index].matrix![slavePalettePosition[i - 2].y.toInt() * width +
                 slavePalettePosition[i - 2].x.toInt()] =
@@ -2702,7 +2748,11 @@ class JabBitmap {
   Uint8List encodePng() {
     final bytesPerPixel = channelCount;
     final bytesPerRow = width * bytesPerPixel;
-    final image = img.Image(width: width, height: height);
+    final image = img.Image(
+      width: width,
+      height: height,
+      numChannels: channelCount,
+    );
     for (final p in image) {
       final offset = p.y * bytesPerRow + p.x * bytesPerPixel;
       p
